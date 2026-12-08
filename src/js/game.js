@@ -361,8 +361,15 @@ function moveGhost( game, g ) {
 
   const speed = frightened ? FRIGHTENED_SPEED : g.speed;
   const d = DIRS[ g.dir ];
-  g.x += d.x * speed;
-  g.y += d.y * speed;
+  if ( d.x !== 0 ) {
+    const next = g.x + d.x * speed;
+    g.x = d.x > 0 ? Math.min( next, Math.floor( g.x ) + 1 )
+                  : Math.max( next, Math.ceil( g.x ) - 1 );
+  } else {
+    const next = g.y + d.y * speed;
+    g.y = d.y > 0 ? Math.min( next, Math.floor( g.y ) + 1 )
+                  : Math.max( next, Math.ceil( g.y ) - 1 );
+  }
   wrapTunnel( g, width );
 }
 
