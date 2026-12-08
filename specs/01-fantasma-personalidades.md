@@ -1,6 +1,6 @@
 # SPEC 01 — Cuatro fantasmas con personalidad propia
 
-> **Estado:** Aprobado  
+> **Estado:** Implementado  
 > **Depende de:** ninguna
 > **Fecha:** 2026-12-08
 > **Objetivo:** Sustituir los 2 fantasmas actuales por los 4 clásicos (blinky, pinky,

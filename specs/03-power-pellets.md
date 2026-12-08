@@ -1,6 +1,6 @@
 # SPEC 03 — Power pellets y modo asustado
 
-> **Estado:** Approved  
+> **Estado:** Implementado  
 > **Depende de:** SPEC 01, SPEC 02  
 > **Fecha:** 2026-12-08  
 > **Objetivo:** Añadir los cuatro power pellets clásicos que, al comerlos,
