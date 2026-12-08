@@ -1,6 +1,6 @@
 # SPEC 04 — Fantasmas solo por los caminos delimitados del mapa
 
-> **Estado:** Approved  
+> **Estado:** Implementado  
 > **Depende de:** SPEC 01, SPEC 03  
 > **Fecha:** 2026-12-08  
 > **Objetivo:** Corregir la desincronización que, al terminar el modo asustado,

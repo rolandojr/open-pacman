@@ -1,6 +1,6 @@
 # SPEC 02 — Salida escalonada de la pocilga a 1/2/4 segundos
 
-> **Estado:** Approved  
+> **Estado:** Implementado  
 > **Depende de:** SPEC 01  
 > **Fecha:** 2026-12-08  
 > **Objetivo:** Ajustar los tiempos de salida escalonada de la pocilga de
