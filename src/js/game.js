@@ -20,6 +20,9 @@ const SCATTER_TICKS = 420; // ~7s
 const CHASE_TICKS = 1200;  // ~20s
 const MODE_CYCLES = 4;     // despues: chase permanente
 
+// Salida escalonada de la pocilga, en ticks (blinky nace fuera).
+const PEN_EXIT_TICKS = { pinky: 0, inky: 180, clyde: 360 };
+
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
 function createGame() {
@@ -53,6 +56,9 @@ function createGame() {
       dir: 'up',
       speed: GHOST_SPEED,
       kind: g.kind,
+      // blinky nace fuera; el resto espera en la pocilga su tick de salida.
+      status: g.kind === 'blinky' ? 'active' : 'pen',
+      exitTick: PEN_EXIT_TICKS[ g.kind ] || 0,
     } ) ),
   };
 }
@@ -61,27 +67,24 @@ function aligned( v ) {
   return Math.abs( v - Math.round( v ) ) < 1e-3;
 }
 
-// Una celda es muro para el actor dado?
-//   pacman: bloqueado por pared (1) y puerta (3)
-//   ghost:  bloqueado solo por pared (1)
-function isWall( grid, x, y, actor ) {
+// Una celda es muro? Pared (1) y puerta (3) bloquean a todos; la puerta
+// solo se cruza durante la salida dirigida, que no consulta canMove.
+function isWall( grid, x, y ) {
   if ( y < 0 || y >= grid.length ) return true;
   if ( x < 0 || x >= grid[ 0 ].length ) return true;
   const v = grid[ y ][ x ];
-  if ( v === 1 ) return true;
-  if ( v === 3 && actor === 'pacman' ) return true;
-  return false;
+  return v === 1 || v === 3;
 }
 
-// Puede el actor avanzar desde (x,y) en la direccion dir?
-function canMove( grid, x, y, dir, actor ) {
+// Se puede avanzar desde (x,y) en la direccion dir?
+function canMove( grid, x, y, dir ) {
   const d = DIRS[ dir ];
   if ( !d ) return false;
   const tx = x + d.x;
   const ty = y + d.y;
   // Tunel: salir por un borde en la fila del tunel siempre es valido.
   if ( ty === TUNNEL_ROW && ( tx < 0 || tx >= grid[ 0 ].length ) ) return true;
-  return !isWall( grid, tx, ty, actor );
+  return !isWall( grid, tx, ty );
 }
 
 function wrapTunnel( a, width ) {
@@ -101,7 +104,7 @@ function movePacman( game ) {
     p.y = Math.round( p.y );
 
     // Aplicar giro pendiente si es posible.
-    if ( p.nextDir && canMove( grid, p.x, p.y, p.nextDir, 'pacman' ) ) {
+    if ( p.nextDir && canMove( grid, p.x, p.y, p.nextDir ) ) {
       p.dir = p.nextDir;
       p.nextDir = null;
     }
@@ -112,7 +115,7 @@ function movePacman( game ) {
       game.dotsRemaining--;
     }
     // Si no puede seguir, se detiene en la celda.
-    if ( !canMove( grid, p.x, p.y, p.dir, 'pacman' ) ) return;
+    if ( !canMove( grid, p.x, p.y, p.dir ) ) return;
   }
 
   const d = DIRS[ p.dir ];
@@ -153,7 +156,7 @@ function decideGhost( game, g ) {
   // Candidatos validos sin giro de 180; el orden marca la prioridad de
   // desempate (up > left > down > right).
   const options = DIR_PRIORITY.filter(
-    ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( grid, g.x, g.y, dir, 'ghost' )
+    ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( grid, g.x, g.y, dir )
   );
   // Sin salida (callejon): permitir el giro de 180.
   const choices = options.length ? options : [ OPPOSITE[ g.dir ] ];
@@ -173,7 +176,45 @@ function decideGhost( game, g ) {
   g.dir = best;
 }
 
+// Espera en la pocilga: oscilacion vertical entre las filas 13 y 15.
+function movePenGhost( g ) {
+  if ( g.dir === 'up' && g.y <= 13 + 1e-3 ) g.dir = 'down';
+  else if ( g.dir === 'down' && g.y >= 15 - 1e-3 ) g.dir = 'up';
+  const d = DIRS[ g.dir ];
+  g.y += d.y * g.speed;
+}
+
+// Salida dirigida: alinea su x a 13, sube atravesando la puerta (sin
+// consultar canMove) hasta ( 13, 11 ) y pasa a 'active'.
+function moveExitingGhost( g ) {
+  if ( Math.abs( g.x - 13 ) > 1e-3 ) {
+    const dx = g.x < 13 ? g.speed : -g.speed;
+    g.x = Math.abs( dx ) > Math.abs( 13 - g.x ) ? 13 : g.x + dx;
+    return;
+  }
+  g.x = 13;
+  g.y -= g.speed;
+  if ( g.y <= 11 + 1e-3 ) {
+    g.y = 11;
+    g.status = 'active';
+  }
+}
+
 function moveGhost( game, g ) {
+  // Pocilga: espera oscilando hasta su tick de salida.
+  if ( g.status === 'pen' ) {
+    if ( game.tick >= g.exitTick ) g.status = 'exiting';
+    else {
+      movePenGhost( g );
+      return;
+    }
+  }
+  // Salida dirigida hacia fuera de la pocilga.
+  if ( g.status === 'exiting' ) {
+    moveExitingGhost( g );
+    return;
+  }
+
   const grid = game.grid;
   const width = grid[ 0 ].length;
 
@@ -181,7 +222,7 @@ function moveGhost( game, g ) {
     g.x = Math.round( g.x );
     g.y = Math.round( g.y );
     decideGhost( game, g );
-    if ( !canMove( grid, g.x, g.y, g.dir, 'ghost' ) ) return;
+    if ( !canMove( grid, g.x, g.y, g.dir ) ) return;
   }
 
   const d = DIRS[ g.dir ];
@@ -196,10 +237,21 @@ function resetPositions( game ) {
   p.y = PACMAN_START.y;
   p.dir = 'left';
   p.nextDir = null;
+
+  // El escalonado de la pocilga y el ciclo de modos se reinician.
+  game.tick = 0;
+  game.mode = 'scatter';
+  game.modeTicks = 0;
+  game.cycleIndex = 0;
+
   game.ghosts.forEach( ( g, i ) => {
-    g.x = GHOST_STARTS[ i ].x;
-    g.y = GHOST_STARTS[ i ].y;
+    const start = GHOST_STARTS[ i ];
+    g.x = start.x;
+    g.y = start.y;
     g.dir = 'up';
+    // blinky vuelve a nacer fuera; el resto, a esperar en la pocilga.
+    g.status = start.kind === 'blinky' ? 'active' : 'pen';
+    g.exitTick = PEN_EXIT_TICKS[ start.kind ] || 0;
   } );
 }
 
@@ -221,7 +273,7 @@ function updateMode( game ) {
   if ( game.mode === 'chase' ) game.cycleIndex++;
   // Al cambiar de modo, los fantasmas activos dan media vuelta.
   game.ghosts.forEach( ( g ) => {
-    g.dir = OPPOSITE[ g.dir ];
+    if ( g.status === 'active' ) g.dir = OPPOSITE[ g.dir ];
   } );
 }
 
