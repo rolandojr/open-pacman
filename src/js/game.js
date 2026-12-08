@@ -21,7 +21,7 @@ const CHASE_TICKS = 1200;  // ~20s
 const MODE_CYCLES = 4;     // despues: chase permanente
 
 // Salida escalonada de la pocilga, en ticks (blinky nace fuera).
-const PEN_EXIT_TICKS = { pinky: 0, inky: 180, clyde: 360 };
+const PEN_EXIT_TICKS = { pinky: 60, inky: 120, clyde: 240 };
 
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
