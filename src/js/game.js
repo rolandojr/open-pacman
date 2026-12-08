@@ -1,6 +1,6 @@
 // game.js
 // Estado y reglas. Depende de globals de maze.js: MAZE, TUNNEL_ROW,
-// PACMAN_START, GHOST_STARTS.
+// PACMAN_START, GHOST_STARTS, SCATTER_CORNERS.
 
 const DIRS = {
   left: { x: -1, y: 0 },
@@ -9,9 +9,16 @@ const DIRS = {
   down: { x: 0, y: 1 },
 };
 const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
+// Prioridad de desempate clasica al elegir direccion: up > left > down > right.
+const DIR_PRIORITY = [ 'up', 'left', 'down', 'right' ];
 
 const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
 const GHOST_SPEED = 0.1;    // 1/10 celda/frame
+
+// Ritmo scatter/chase en ticks de frame (~60fps como el resto del juego).
+const SCATTER_TICKS = 420; // ~7s
+const CHASE_TICKS = 1200;  // ~20s
+const MODE_CYCLES = 4;     // despues: chase permanente
 
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
@@ -29,6 +36,10 @@ function createGame() {
     lives: 3,
     dotsRemaining: dots,
     grid,
+    tick: 0,
+    mode: 'scatter',
+    modeTicks: 0,
+    cycleIndex: 0,
     pacman: {
       x: PACMAN_START.x,
       y: PACMAN_START.y,
@@ -110,35 +121,56 @@ function movePacman( game ) {
   wrapTunnel( p, width );
 }
 
+// Objetivo de chase por kind (celdas; puede quedar fuera del tablero).
+function chaseTarget( game, g ) {
+  const p = game.pacman;
+  const px = Math.round( p.x );
+  const py = Math.round( p.y );
+  const pd = DIRS[ p.dir ];
+
+  if ( g.kind === 'blinky' ) return { x: px, y: py };
+  if ( g.kind === 'pinky' ) return { x: px + 4 * pd.x, y: py + 4 * pd.y };
+  if ( g.kind === 'inky' ) {
+    // Flanqueo: punto 2 delante de pacman "doblado" respecto a blinky
+    // (buscado por kind, nunca por indice).
+    const blinky = game.ghosts.find( ( o ) => o.kind === 'blinky' );
+    const bx = Math.round( blinky.x );
+    const by = Math.round( blinky.y );
+    return { x: 2 * ( px + 2 * pd.x ) - bx, y: 2 * ( py + 2 * pd.y ) - by };
+  }
+  // clyde: persigue lejos; a 8 celdas o menos se retira a su esquina.
+  const dist = Math.abs( g.x - px ) + Math.abs( g.y - py );
+  if ( dist > 8 ) return { x: px, y: py };
+  return SCATTER_CORNERS.clyde;
+}
+
 function decideGhost( game, g ) {
   const grid = game.grid;
-  const p = game.pacman;
+  // En scatter cada fantasma apunta a su esquina; en chase, a su presa.
+  const target =
+    game.mode === 'scatter' ? SCATTER_CORNERS[ g.kind ] : chaseTarget( game, g );
 
-  const options = Object.keys( DIRS ).filter(
+  // Candidatos validos sin giro de 180; el orden marca la prioridad de
+  // desempate (up > left > down > right).
+  const options = DIR_PRIORITY.filter(
     ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( grid, g.x, g.y, dir, 'ghost' )
   );
   // Sin salida (callejon): permitir el giro de 180.
-  const choices = options.length ? options : [ '' + OPPOSITE[ g.dir ] ];
+  const choices = options.length ? options : [ OPPOSITE[ g.dir ] ];
 
-  if ( g.kind === 'blinky' ) {
-    const px = Math.round( p.x );
-    const py = Math.round( p.y );
-    let best = choices[ 0 ];
-    let bestDist = Infinity;
-    for ( const dir of choices ) {
-      const d = DIRS[ dir ];
-      const nx = g.x + d.x;
-      const ny = g.y + d.y;
-      const dist = Math.abs( nx - px ) + Math.abs( ny - py );
-      if ( dist < bestDist ) {
-        bestDist = dist;
-        best = dir;
-      }
+  let best = choices[ 0 ];
+  let bestDist = Infinity;
+  for ( const dir of choices ) {
+    const d = DIRS[ dir ];
+    const nx = g.x + d.x;
+    const ny = g.y + d.y;
+    const dist = Math.abs( nx - target.x ) + Math.abs( ny - target.y );
+    if ( dist < bestDist ) {
+      bestDist = dist;
+      best = dir;
     }
-    g.dir = best;
-  } else {
-    g.dir = choices[ Math.floor( Math.random() * choices.length ) ];
   }
+  g.dir = best;
 }
 
 function moveGhost( game, g ) {
@@ -175,7 +207,26 @@ function collides( a, b ) {
   return Math.abs( a.x - b.x ) < 0.5 && Math.abs( a.y - b.y ) < 0.5;
 }
 
+// Ritmo global: alterna scatter 420 ticks / chase 1200 ticks durante
+// MODE_CYCLES ciclos completos; despues queda chase permanente.
+function updateMode( game ) {
+  game.tick++;
+  game.modeTicks++;
+  if ( game.cycleIndex >= MODE_CYCLES ) return; // chase permanente ya
+  const limit = game.mode === 'scatter' ? SCATTER_TICKS : CHASE_TICKS;
+  if ( game.modeTicks < limit ) return;
+
+  game.mode = game.mode === 'scatter' ? 'chase' : 'scatter';
+  game.modeTicks = 0;
+  if ( game.mode === 'chase' ) game.cycleIndex++;
+  // Al cambiar de modo, los fantasmas activos dan media vuelta.
+  game.ghosts.forEach( ( g ) => {
+    g.dir = OPPOSITE[ g.dir ];
+  } );
+}
+
 function update( game ) {
+  updateMode( game );
   movePacman( game );
   game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
 
