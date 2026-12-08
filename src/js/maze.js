@@ -51,12 +51,21 @@ const MAZE = MAZE_STR.map( ( row ) => row.split( '' ).map( parseTile ) );
 
 const TUNNEL_ROW = 14;
 const PACMAN_START = { x: 13, y: 23 };
+const SCATTER_CORNERS = {
+  blinky: { x: 25, y: -3 }, // arriba-derecha (fuera del tablero; solo es objetivo)
+  pinky:  { x: 2,  y: -3 }, // arriba-izquierda
+  inky:   { x: 27, y: 32 }, // abajo-derecha
+  clyde:  { x: 0,  y: 32 }, // abajo-izquierda
+};
 const GHOST_STARTS = [
-  { x: 13, y: 14, kind: 'hunter' }, // dentro de la pen
-  { x: 14, y: 14, kind: 'random' }, // dentro de la pen
+  { x: 13, y: 11, kind: 'blinky' }, // fuera, sobre la puerta
+  { x: 13, y: 14, kind: 'pinky' },  // dentro de la pen
+  { x: 12, y: 14, kind: 'inky' },   // dentro de la pen
+  { x: 15, y: 14, kind: 'clyde' },  // dentro de la pen
 ];
 
 window.MAZE = MAZE;
 window.TUNNEL_ROW = TUNNEL_ROW;
 window.PACMAN_START = PACMAN_START;
 window.GHOST_STARTS = GHOST_STARTS;
+window.SCATTER_CORNERS = SCATTER_CORNERS;
